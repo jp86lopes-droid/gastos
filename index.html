@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lançar gasto</title>
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gastos">
+<style>
+  :root{--bg:#0f172a;--card:#1e293b;--card2:#273449;--tx:#e2e8f0;--mut:#94a3b8;--ac:#38bdf8;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444;--r:14px}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:env(safe-area-inset-top) 0 calc(90px + env(safe-area-inset-bottom))}
+  header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 6px}
+  h1{font-size:20px;margin:0}
+  .mut{color:var(--mut);font-size:13px}
+  .wrap{padding:0 16px}
+  .card{background:var(--card);border-radius:var(--r);padding:14px;margin:10px 0}
+  label{display:block;font-size:13px;color:var(--mut);margin-bottom:6px}
+  input[type=text],input[type=date],input[type=search]{width:100%;background:var(--card2);color:var(--tx);border:1px solid #334155;border-radius:10px;padding:12px;font-size:16px;outline:none}
+  input:focus{border-color:var(--ac)}
+  #valor{font-size:30px;font-weight:700;text-align:right;letter-spacing:.5px}
+  .row{display:flex;gap:10px;align-items:center}
+  .row>*{flex:1}
+  .pill{display:inline-flex;align-items:center;gap:6px;background:var(--card2);border-radius:999px;padding:6px 12px;font-size:14px}
+  .toggle{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut);flex:0 0 auto}
+  .toggle input{width:20px;height:20px}
+  .cat{margin-top:12px}
+  .cat h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:0 0 6px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{background:var(--card2);border:1px solid #334155;color:var(--tx);border-radius:10px;padding:8px 10px;font-size:14px;text-align:left;cursor:pointer}
+  .chip small{display:block;color:var(--mut);font-size:11px}
+  .chip.sel{border-color:var(--ac);background:#0c4a6e}
+  .chip.rec{border-style:dashed}
+  button.main{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));padding:16px;border:0;border-radius:var(--r);background:var(--ac);color:#04283b;font-size:18px;font-weight:700}
+  button.main:disabled{opacity:.4}
+  button.sec{background:var(--card2);color:var(--tx);border:1px solid #334155;border-radius:10px;padding:10px 14px;font-size:15px}
+  button.link{background:none;border:0;color:var(--ac);font-size:14px;padding:4px}
+  .err{color:var(--err);font-size:13px;min-height:18px;margin-top:6px}
+  .modal{position:fixed;inset:0;background:rgba(2,6,23,.75);display:none;align-items:flex-end;z-index:10}
+  .modal.on{display:flex}
+  .sheet{background:var(--card);width:100%;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+  .diff{font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border-radius:10px;padding:10px;word-break:break-all;margin:6px 0}
+  .old{color:#fca5a5}.new{color:#86efac}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:14px}
+  .kv b{color:var(--mut);font-weight:500}
+  .toast{position:fixed;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top));background:var(--ok);color:#052e16;padding:12px 14px;border-radius:12px;font-weight:600;display:none;z-index:20}
+  .toast.err{background:var(--err);color:#fff}
+  .hist{font-size:14px}
+  .hist .it{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #334155}
+  .hist .it:first-child{border-top:0}
+  .center{text-align:center;padding:40px 16px}
+  .spin{display:inline-block;width:18px;height:18px;border:3px solid #334155;border-top-color:var(--ac);border-radius:50%;animation:s 1s linear infinite;vertical-align:middle}
+  @keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Lançar gasto</h1><div class="mut" id="sub">—</div></div>
+  <div><button class="link" id="btnReload" title="Recarregar planilha">↻</button><button class="link" id="btnCfg">⚙</button></div>
+</header>
+
+<div id="vLogin" class="center" style="display:none">
+  <p>Entre com a conta Microsoft do OneDrive onde está a planilha.</p>
+  <button class="sec" id="btnLogin">Entrar com Microsoft</button>
+  <div class="err" id="loginErr"></div>
+</div>
+
+<div id="vLoad" class="center" style="display:none"><span class="spin"></span> <span id="loadMsg">Lendo a planilha…</span></div>
+
+<div id="vApp" class="wrap" style="display:none">
+  <div class="card">
+    <label for="valor">Valor (aceita 520,76/3)</label>
+    <input id="valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off">
+    <div class="row" style="margin-top:10px">
+      <div><label for="data">Data da compra</label><input id="data" type="date"></div>
+      <label class="toggle"><input type="checkbox" id="estorno"> Estorno</label>
+    </div>
+    <div class="mut" id="faturaLbl" style="margin-top:8px"></div>
+    <div style="margin-top:10px"><label for="nota">Observação (opcional)</label><input id="nota" type="text" placeholder="ex.: tênis Bento 1/2" autocomplete="off"></div>
+  </div>
+
+  <div class="card">
+    <input id="busca" type="search" placeholder="Buscar subcategoria…" autocomplete="off">
+    <div class="row" style="margin-top:8px"><label class="toggle"><input type="checkbox" id="mesTodo"> Mostrar outras datas do mês</label></div>
+    <div id="lista"></div>
+    <div class="err" id="listaErr"></div>
+  </div>
+
+  <div class="card hist"><div class="row"><b>Últimos lançamentos</b></div><div id="hist" class="mut">Nenhum ainda.</div></div>
+  <button class="main" id="btnRev" disabled>Revisar</button>
+</div>
+
+<div class="modal" id="mRev"><div class="sheet">
+  <h2 style="margin:0 0 10px;font-size:18px">Confirmar lançamento</h2>
+  <div class="kv" id="revKv"></div>
+  <div style="margin-top:10px"><label>VALOR (célula <span id="revCel"></span>)</label>
+    <div class="diff"><div class="old" id="revOld"></div><div class="new" id="revNew"></div></div>
+    <div class="mut" id="revNum"></div></div>
+  <div id="revDetBox" style="margin-top:8px"><label>DETALHE</label>
+    <div class="diff"><div class="old" id="revDetOld"></div><div class="new" id="revDetNew"></div></div></div>
+  <div class="err" id="revErr"></div>
+  <div class="row" style="margin-top:12px"><button class="sec" id="btnCancel">Voltar</button><button class="sec" id="btnOk" style="background:var(--ac);color:#04283b;font-weight:700;border:0">Gravar</button></div>
+</div></div>
+
+<div class="modal" id="mCfg"><div class="sheet">
+  <h2 style="margin:0 0 10px;font-size:18px">Configurações</h2>
+  <label>Caminho do arquivo no OneDrive</label><input id="cfgPath" type="text">
+  <label style="margin-top:10px">Nome da tabela</label><input id="cfgTab" type="text">
+  <div class="mut" style="margin-top:8px" id="cfgConta"></div>
+  <div class="row" style="margin-top:12px"><button class="sec" id="btnSair">Sair da conta</button><button class="sec" id="btnCfgOk" style="background:var(--ac);color:#04283b;font-weight:700;border:0">Salvar</button></div>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script src="msal-browser.min.js"></script>
+<script src="logic.js"></script>
+<script>
+const CLIENT_ID = 'df5b8ab1-38cf-4820-acb3-4a2f35e50cc8';
+const SCOPES = ['Files.ReadWrite'];
+const DEF = { path: 'Financeiro/Controle_de_contas_2026_10_14.xlsx', tabela: 'LO_23' };
+const L = window.Logic;
+const $ = id => document.getElementById(id);
+const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+             set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+let cfg = Object.assign({}, DEF, ls.get('cfg', {}));
+
+const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '');
+const pca = new msal.PublicClientApplication({
+  auth: { clientId: CLIENT_ID, authority: 'https://login.microsoftonline.com/consumers', redirectUri: REDIRECT },
+  cache: { cacheLocation: 'localStorage' }
+});
+let conta = null;
+
+async function token() {
+  try { return (await pca.acquireTokenSilent({ scopes: SCOPES, account: conta })).accessToken; }
+  catch (e) { await pca.acquireTokenRedirect({ scopes: SCOPES, account: conta }); throw new Error('Redirecionando para login…'); }
+}
+async function graph(path, opt = {}) {
+  const t = await token();
+  const h = Object.assign({ Authorization: 'Bearer ' + t }, opt.headers || {});
+  if (opt.body) h['Content-Type'] = 'application/json';
+  const r = await fetch('https://graph.microsoft.com/v1.0' + path, { method: opt.method || 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined });
+  if (!r.ok) { let m = r.status + ''; try { const j = await r.json(); m += ' ' + (j.error && (j.error.message || j.error.code)); } catch (e) {} throw new Error(m); }
+  return r.status === 204 ? null : r.json();
+}
+
+// ---------- estado ----------
+let fileId = null, tab = null; // tab = {sheet,col0,row0,idx:{...},rows:[{i,vals,forms}]}
+let selKey = null;
+
+function toast(msg, err) { const t = $('toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', err ? 6000 : 2500); }
+function show(v) { for (const id of ['vLogin', 'vLoad', 'vApp']) $(id).style.display = id === v ? '' : 'none'; }
+function brl(n) { return (n < 0 ? '-' : '') + 'R$ ' + Math.abs(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function itemPath() { return '/me/drive/items/' + fileId + '/workbook'; }
+function wsPath() { return itemPath() + "/worksheets('" + encodeURIComponent(tab.sheet.replace(/'/g, "''")) + "')"; }
+
+async function carregar() {
+  show('vLoad'); $('loadMsg').textContent = 'Lendo a planilha…';
+  try {
+    const f = await graph('/me/drive/root:/' + cfg.path.split('/').map(encodeURIComponent).join('/'));
+    fileId = f.id;
+    const rg = await graph(itemPath() + '/tables/' + encodeURIComponent(cfg.tabela) + '/range?$select=address,values,formulas');
+    const p = L.parseEndereco(rg.address);
+    const head = rg.values[0].map(h => String(h).trim().toUpperCase());
+    const need = { data: 'DATA', cat: 'CATEGORIA', sub: 'SUBCATEGORIA', conta: 'CONTAS', pgto: 'PGTO', valor: 'VALOR', det: 'DETALHE DO LANÇAMENTO' };
+    const idx = {};
+    for (const k in need) { idx[k] = head.indexOf(need[k]); if (idx[k] < 0 && k === 'det') idx[k] = head.findIndex(h => h.startsWith('DETALHE')); if (idx[k] < 0) throw new Error('Coluna não encontrada: ' + need[k]); }
+    const rows = [];
+    for (let i = 1; i < rg.values.length; i++) rows.push({ i, vals: rg.values[i], forms: rg.formulas[i] });
+    tab = Object.assign(p, { idx, rows });
+    $('sub').textContent = f.name + ' · ' + rows.length + ' linhas';
+    show('vApp'); render();
+  } catch (e) {
+    show('vApp'); $('lista').innerHTML = ''; $('listaErr').textContent = 'Erro ao ler a planilha: ' + e.message;
+  }
+}
+
+function dataCompra() { const v = $('data').value; const [y, m, d] = v.split('-').map(Number); return { y, m, d }; }
+function chave(r) { const I = tab.idx, v = r.vals; return [v[I.data], v[I.cat], v[I.sub], v[I.conta], v[I.pgto]].join('|'); }
+
+function render() {
+  if (!tab) return;
+  const c = dataCompra(); const fat = L.faturaDe(c.y, c.m, c.d);
+  $('faturaLbl').textContent = 'Vai para a fatura de 20/' + L.MESES[fat.m - 1] + '/' + fat.y;
+  const I = tab.idx, q = $('busca').value.trim().toLowerCase(), todo = $('mesTodo').checked;
+  const cand = tab.rows.filter(r => {
+    const s = r.vals[I.data]; if (typeof s !== 'number') return false;
+    if (todo) { const d = L.fromSerial(s); if (d.y !== fat.y || d.m !== fat.m) return false; }
+    else if (s !== fat.serial) return false;
+    if (q && !(String(r.vals[I.sub]) + ' ' + r.vals[I.cat]).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const lista = $('lista'); lista.innerHTML = ''; $('listaErr').textContent = '';
+  if (!cand.length) { $('listaErr').textContent = q ? 'Nada encontrado.' : 'Não há linhas desse mês na planilha. Crie as linhas da fatura no Excel e toque em ↻.'; selKey = null; upd(); return; }
+  // recentes no topo
+  const uso = ls.get('uso', {});
+  const rec = cand.filter(r => uso[r.vals[I.cat] + '|' + r.vals[I.sub] + '|' + r.vals[I.conta] + '|' + r.vals[I.pgto]]).sort((a, b) => uso[sk(b)] - uso[sk(a)]).slice(0, 6);
+  if (rec.length && !q) bloco('Mais usados', rec, true);
+  const grupos = new Map();
+  for (const r of cand) { const g = r.vals[I.cat]; if (!grupos.has(g)) grupos.set(g, []); grupos.get(g).push(r); }
+  for (const [g, rs] of grupos) bloco(g, rs, false);
+  if (selKey && !cand.some(r => chave(r) === selKey)) selKey = null;
+  upd();
+  function bloco(titulo, rs, recente) {
+    const d = document.createElement('div'); d.className = 'cat';
+    d.innerHTML = '<h3></h3><div class="chips"></div>'; d.querySelector('h3').textContent = titulo;
+    const ch = d.querySelector('.chips');
+    for (const r of rs) {
+      const b = document.createElement('button'); b.className = 'chip' + (recente ? ' rec' : '') + (chave(r) === selKey ? ' sel' : '');
+      const ds = L.fromSerial(r.vals[I.data]);
+      b.innerHTML = '<span></span><small></small>';
+      b.firstChild.textContent = (recente ? r.vals[I.cat] + ' › ' : '') + r.vals[I.sub];
+      b.lastChild.textContent = r.vals[I.conta] + ' · ' + r.vals[I.pgto] + (todo ? ' · dia ' + ds.d : '') + ' · ' + brl(Number(r.vals[I.valor]) || 0);
+      b.onclick = () => { selKey = chave(r); render(); };
+      ch.appendChild(b);
+    }
+    lista.appendChild(d);
+  }
+}
+function sk(r) { const I = tab.idx; return r.vals[I.cat] + '|' + r.vals[I.sub] + '|' + r.vals[I.conta] + '|' + r.vals[I.pgto]; }
+function upd() { $('btnRev').disabled = !(selKey && L.normalizaValor($('valor').value).ok); }
+
+// ---------- revisão e gravação ----------
+let pend = null;
+function rowAddr(r) { const n = tab.row0 + r.i; return { n, a: L.colLetra(tab.col0) + n + ':' + L.colLetra(tab.col0 + r.vals.length - 1) + n }; }
+
+function revisar() {
+  const v = L.normalizaValor($('valor').value); if (!v.ok) { toast(v.erro, 1); return; }
+  const r = tab.rows.find(x => chave(x) === selKey); if (!r) return;
+  const I = tab.idx, est = $('estorno').checked, nota = $('nota').value;
+  const oldF = r.forms[I.valor], newF = L.novaFormula(oldF, v.expr, est);
+  const oldDet = r.forms[I.det];
+  let newDet = L.novoDetalhe(r.vals[I.det], nota), detBloq = false;
+  if (newDet !== null && typeof oldDet === 'string' && oldDet.startsWith('=')) { detBloq = true; newDet = null; }
+  const ra = rowAddr(r);
+  pend = { r, oldF, newF, oldDetF: oldDet, oldDetV: r.vals[I.det], newDet, ra, valor: v.valor, est, expr: v.expr };
+  const ds = L.fromSerial(r.vals[I.data]);
+  $('revKv').innerHTML = '';
+  for (const [k, val] of [['Linha', String(ra.n)], ['Data', String(ds.d).padStart(2, '0') + '/' + L.MESES[ds.m - 1] + '/' + ds.y], ['Categoria', r.vals[I.cat]], ['Subcategoria', r.vals[I.sub]], ['Conta · pgto', r.vals[I.conta] + ' · ' + r.vals[I.pgto]], ['Lançamento', (est ? 'estorno ' : '') + brl(v.valor) + (v.expr !== String(v.valor) ? '  (' + v.expr + ')' : '')]]) {
+    const b = document.createElement('b'); b.textContent = k; const s = document.createElement('span'); s.textContent = val; $('revKv').append(b, s);
+  }
+  $('revCel').textContent = L.colLetra(tab.col0 + I.valor) + ra.n;
+  $('revOld').textContent = '− ' + (oldF === '' || oldF === null ? '(vazio)' : oldF);
+  $('revNew').textContent = '+ ' + newF;
+  const antes = Number(r.vals[I.valor]) || 0, depois = antes + (est ? v.valor : -v.valor);
+  $('revNum').textContent = brl(antes) + '  →  ' + brl(depois);
+  $('revDetBox').style.display = (newDet !== null || detBloq) ? '' : 'none';
+  $('revDetOld').textContent = '− ' + (r.vals[I.det] === '' ? '(vazio)' : String(r.vals[I.det]));
+  $('revDetNew').textContent = detBloq ? '! DETALHE é fórmula nesta linha; observação não será gravada' : '+ ' + newDet;
+  $('revErr').textContent = ''; $('btnOk').disabled = false;
+  $('mRev').classList.add('on');
+}
+
+async function gravar() {
+  const p = pend; if (!p) return; const I = tab.idx;
+  $('btnOk').disabled = true; $('revErr').textContent = 'Gravando…';
+  let sess = null;
+  try {
+    sess = (await graph(itemPath() + '/createSession', { method: 'POST', body: { persistChanges: true } })).id;
+    const H = { 'workbook-session-id': sess };
+    // confere se a linha ainda é a mesma (poka-yoke contra planilha alterada)
+    const cur = await graph(wsPath() + "/range(address='" + p.ra.a + "')?$select=values,formulas", { headers: H });
+    const cv = cur.values[0], cf = cur.formulas[0];
+    const igual = cv[I.data] === p.r.vals[I.data] && cv[I.cat] === p.r.vals[I.cat] && cv[I.sub] === p.r.vals[I.sub] && cv[I.conta] === p.r.vals[I.conta] && cv[I.pgto] === p.r.vals[I.pgto] && String(cf[I.valor]) === String(p.oldF);
+    if (!igual) throw new Error('A linha mudou na planilha desde a leitura. Recarreguei; revise de novo.');
+    const celV = L.colLetra(tab.col0 + I.valor) + p.ra.n, celD = L.colLetra(tab.col0 + I.det) + p.ra.n;
+    await graph(wsPath() + "/range(address='" + celV + "')", { method: 'PATCH', headers: H, body: { formulas: [[p.newF]] } });
+    if (p.newDet !== null) await graph(wsPath() + "/range(address='" + celD + "')", { method: 'PATCH', headers: H, body: { values: [[p.newDet]] } });
+    // registra histórico e uso
+    const h = ls.get('hist', []);
+    h.unshift({ ts: Date.now(), sheet: tab.sheet, celV, celD, oldF: p.oldF, newF: p.newF, oldDet: p.newDet !== null ? p.oldDetF : null, newDet: p.newDet, rot: p.r.vals[I.sub], valor: p.valor, est: p.est });
+    ls.set('hist', h.slice(0, 20));
+    const uso = ls.get('uso', {}); uso[sk(p.r)] = (uso[sk(p.r)] || 0) + 1; ls.set('uso', uso);
+    // atualiza cache local
+    p.r.forms[I.valor] = p.newF; p.r.vals[I.valor] = (Number(p.r.vals[I.valor]) || 0) + (p.est ? p.valor : -p.valor);
+    if (p.newDet !== null) { p.r.forms[I.det] = p.newDet; p.r.vals[I.det] = p.newDet; }
+    $('mRev').classList.remove('on'); pend = null;
+    $('valor').value = ''; $('nota').value = ''; $('estorno').checked = false;
+    toast('Lançado: ' + brl(p.valor) + ' em ' + p.r.vals[I.sub]);
+    render(); renderHist();
+  } catch (e) {
+    $('revErr').textContent = e.message; $('btnOk').disabled = false;
+    if (/mudou/.test(e.message)) { $('mRev').classList.remove('on'); await carregar(); toast(e.message, 1); }
+  } finally {
+    if (sess) graph(itemPath() + '/closeSession', { method: 'POST', headers: { 'workbook-session-id': sess } }).catch(() => {});
+  }
+}
+
+function renderHist() {
+  const h = ls.get('hist', []), box = $('hist');
+  if (!h.length) { box.textContent = 'Nenhum ainda.'; return; }
+  box.innerHTML = '';
+  h.slice(0, 8).forEach((x, k) => {
+    const d = document.createElement('div'); d.className = 'it';
+    const t = document.createElement('span'); const dt = new Date(x.ts);
+    t.textContent = dt.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' · ' + x.rot + ' · ' + (x.est ? '+' : '') + brl(x.valor) + (x.desfeito ? ' (desfeito)' : '');
+    d.appendChild(t);
+    if (k === 0 && !x.desfeito) { const b = document.createElement('button'); b.className = 'link'; b.textContent = 'Desfazer'; b.onclick = () => desfazer(x); d.appendChild(b); }
+    box.appendChild(d);
+  });
+}
+
+async function desfazer(x) {
+  if (!confirmDesfazer()) return;
+  const ws = itemPath() + "/worksheets('" + encodeURIComponent(x.sheet.replace(/'/g, "''")) + "')";
+  try {
+    const cur = await graph(ws + "/range(address='" + x.celV + "')?$select=formulas");
+    if (String(cur.formulas[0][0]) !== x.newF) throw new Error('A célula ' + x.celV + ' foi alterada depois. Desfaça no Excel.');
+    await graph(ws + "/range(address='" + x.celV + "')", { method: 'PATCH', body: { formulas: [[x.oldF === null ? '' : x.oldF]] } });
+    if (x.newDet !== null) {
+      const cd = await graph(ws + "/range(address='" + x.celD + "')?$select=formulas");
+      if (String(cd.formulas[0][0]) === x.newDet) await graph(ws + "/range(address='" + x.celD + "')", { method: 'PATCH', body: { formulas: [[x.oldDet === null ? '' : x.oldDet]] } });
+    }
+    const h = ls.get('hist', []); if (h[0] && h[0].ts === x.ts) { h[0].desfeito = true; ls.set('hist', h); }
+    toast('Desfeito'); await carregar(); renderHist();
+  } catch (e) { toast(e.message, 1); }
+}
+function confirmDesfazer() { return window.confirm('Desfazer o último lançamento?'); }
+
+// ---------- eventos ----------
+function hoje() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+$('data').value = hoje();
+$('valor').oninput = upd;
+$('data').onchange = () => { if (!$('data').value) $('data').value = hoje(); render(); };
+$('busca').oninput = render; $('mesTodo').onchange = render;
+$('btnRev').onclick = revisar; $('btnCancel').onclick = () => $('mRev').classList.remove('on'); $('btnOk').onclick = gravar;
+$('btnReload').onclick = () => conta && carregar();
+$('btnLogin').onclick = () => pca.loginRedirect({ scopes: SCOPES, prompt: 'select_account' });
+$('btnCfg').onclick = () => { $('cfgPath').value = cfg.path; $('cfgTab').value = cfg.tabela; $('cfgConta').textContent = conta ? 'Conta: ' + conta.username : 'Não conectado'; $('mCfg').classList.add('on'); };
+$('btnCfgOk').onclick = () => { cfg = { path: $('cfgPath').value.trim().replace(/^\/+/, ''), tabela: $('cfgTab').value.trim() }; ls.set('cfg', cfg); $('mCfg').classList.remove('on'); if (conta) carregar(); };
+$('btnSair').onclick = () => pca.logoutRedirect({ account: conta, postLogoutRedirectUri: REDIRECT });
+$('mCfg').onclick = e => { if (e.target.id === 'mCfg') $('mCfg').classList.remove('on'); };
+
+(async () => {
+  try {
+    await pca.initialize();
+    const res = await pca.handleRedirectPromise();
+    conta = (res && res.account) || pca.getAllAccounts()[0] || null;
+    if (!conta) { show('vLogin'); return; }
+    renderHist(); await carregar();
+  } catch (e) { show('vLogin'); $('loginErr').textContent = e.message; }
+})();
+</script>
+</body>
+</html>
