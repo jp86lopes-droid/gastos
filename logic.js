@@ -83,7 +83,42 @@
     return { sheet, col0: colNumero(m[1]), row0: parseInt(m[2], 10) };
   }
 
+  // Receita: soma positiva. "=150" -> "=150+X" ; "=+(100+150)" -> "=+(100+150+X)"
+  function novaFormulaReceita(antiga, expr, estorno) {
+    const op = estorno ? '-' : '+';
+    let s = (antiga === null || antiga === undefined) ? '' : String(antiga).trim();
+    if (s === '' || s === '0' || s === '=0') return '=' + (estorno ? '-' : '') + expr;
+    if (s[0] !== '=') {
+      const n = Number(s);
+      if (isFinite(n)) return '=' + String(n) + op + expr;
+      return null;
+    }
+    const body = s.slice(1);
+    if (body.startsWith('+(') && fechaParen(body, 1) === body.length - 1) return '=+(' + body.slice(2, -1) + op + expr + ')';
+    if (body.startsWith('(') && fechaParen(body, 0) === body.length - 1) return '=(' + body.slice(1, -1) + op + expr + ')';
+    return '=' + body + op + expr;
+  }
+
+  // Rateio João × Ana. Positivo = Ana deve p/ João.
+  const CENARIOS = [
+    { id: 'eu_nos',   ic: '🛒', t: 'Comprei p/ nós',        s: 'Ana me deve a metade',  sinal: +1, metade: true },
+    { id: 'eu_ana',   ic: '🎁', t: 'Comprei só p/ a Ana',    s: 'Ana me deve tudo',       sinal: +1, metade: false },
+    { id: 'ana_nos',  ic: '🛍️', t: 'Ana comprou p/ nós',     s: 'Devo a metade',          sinal: -1, metade: true },
+    { id: 'ana_eu',   ic: '🙋', t: 'Ana comprou só p/ mim',  s: 'Devo tudo',              sinal: -1, metade: false },
+    { id: 'ana_pag',  ic: '💸', t: 'Ana me pagou',           s: 'Abate o que ela deve',   sinal: -1, metade: false, desc: 'Pago Ana' },
+    { id: 'eu_pag',   ic: '↩️', t: 'Paguei a Ana',           s: 'Abate o que eu devo',    sinal: +1, metade: false, desc: 'Paguei Ana' }
+  ];
+  function formulaRateio(expr, cen) {
+    const simples = /^[0-9.]+$/.test(expr);
+    let f;
+    if (cen.metade) f = (simples ? expr : '(' + expr + ')') + '/2';
+    else f = simples ? expr : '(' + expr + ')';
+    if (cen.sinal < 0) return simples && !cen.metade ? '=-(' + expr + ')' : '=-' + f;
+    return '=' + f;
+  }
+  function valorRateio(valor, cen) { return Math.round(cen.sinal * (cen.metade ? valor / 2 : valor) * 100) / 100; }
+
   const MESES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
 
-  root.Logic = { CORTE_DIA, VENC_DIA, toSerial, fromSerial, faturaDe, normalizaValor, novaFormula, novoDetalhe, colLetra, colNumero, parseEndereco, MESES };
+  root.Logic = { CORTE_DIA, VENC_DIA, toSerial, fromSerial, faturaDe, normalizaValor, novaFormula, novaFormulaReceita, novoDetalhe, colLetra, colNumero, parseEndereco, CENARIOS, formulaRateio, valorRateio, MESES };
 })(typeof window !== 'undefined' ? window : globalThis);
